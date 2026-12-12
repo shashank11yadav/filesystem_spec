@@ -382,6 +382,29 @@ def test_makedirs_with_url(fake_client, tmp_path, protocol):
         fs.makedirs(url)
 
 
+@pytest.mark.parametrize("exist_ok", [False, True])
+def test_makedirs_existing_file(fake_client, tmp_path, exist_ok):
+    calls = []
+
+    class LocalSFTP:
+        def stat(self, path):
+            return (tmp_path / path.lstrip("/")).stat()
+
+        def mkdir(self, path, mode=0o777):
+            calls.append(path)
+            (tmp_path / path.lstrip("/")).mkdir(mode=mode)
+
+    (tmp_path / "afile").write_bytes(b"payload")
+    fs = fsspec.filesystem("sftp", host="host", skip_instance_cache=True)
+    fs.ftp = LocalSFTP()
+
+    with pytest.raises(FileExistsError):
+        fs.makedirs("/afile", exist_ok=exist_ok)
+
+    assert calls == []
+    assert (tmp_path / "afile").read_bytes() == b"payload"
+
+
 @pytest.mark.parametrize("protocol", ["sftp", "ssh"])
 def test_put_file_with_url(fake_client, tmp_path, protocol):
     class LocalSFTP:
